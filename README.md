@@ -11,7 +11,7 @@ This is my attempt at creating an open speech to text application using **[Faste
 
 I am building this project using the help of Claude and ChatGPT. This publicly released version contains only Python code which has a basic UI for starting the recording process and displaying the transcribed text. And later on I will be integrating **Rust** for a faster program and a better user interface to the project.
 
-> [!INFO]
+> [!NOTE]
 > To be changed in future
 
 ## Screenshots (to be changed)
