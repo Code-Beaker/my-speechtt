@@ -122,7 +122,7 @@ class SettingsView(QWidget):
             ("Shortcut socket", DEFAULT_SOCKET_PATH),
             ("Configuration", str(DEFAULT_CONFIG_PATH)),
             ("History", str(DEFAULT_HISTORY_PATH)),
-            ("Auto-paste", "wl-copy + ydotool (Wayland)"),
+            ("Auto-paste", "wl-copy + evdev UInput (Wayland)"),
         ]
         for i, (key, val) in enumerate(rows):
             k_lbl = QLabel(key)

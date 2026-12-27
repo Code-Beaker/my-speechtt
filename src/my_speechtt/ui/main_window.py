@@ -26,7 +26,9 @@ from my_speechtt.core import (
 )
 from my_speechtt.platform import (
     ShortcutServer,
+    close_paste_device,
     copy_to_clipboard,
+    init_paste_device,
     notify,
     paste_from_clipboard,
 )
@@ -126,6 +128,9 @@ class VoiceApp(QMainWindow):
         self.shortcut_server.toggle_requested.connect(self.handle_toggle)
         self.shortcut_server.error_occurred.connect(self.show_error)
         self.shortcut_server.start()
+
+        # Pre-create virtual keyboard once at startup so the first paste is instant.
+        init_paste_device()
 
         self.tray = QSystemTrayIcon(QIcon.fromTheme("audio-input-microphone"), self)
         self.tray.setToolTip("Dictation")
@@ -421,6 +426,7 @@ class VoiceApp(QMainWindow):
         self.recording_pill.close()
         self.recorder.close()
         self.shortcut_server.close()
+        close_paste_device()
         if self.worker is not None:
             self.worker.wait()
             self.worker = None

@@ -673,6 +673,7 @@ name = "my-speechtt"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "evdev" },
     { name = "faster-whisper" },
     { name = "numpy" },
     { name = "openai-whisper" },
@@ -686,6 +687,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "evdev", specifier = ">=2.0.0" },
     { name = "faster-whisper", specifier = ">=1.2.1" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "openai-whisper", specifier = ">=20250625" },

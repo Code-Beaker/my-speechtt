@@ -13,10 +13,7 @@ DEFAULT_HOTWORDS = (
     "daylog, Kuttippuram, Antigravity IDE, TailwindCSS, OpenAI, Anthropic, "
     "ChatGPT, Claude, DeepSeek, GitHub, Kozhikode, Malappuram"
 )
-DEFAULT_INITIAL_PROMPT = (
-    "This is a technical discussion about building local Python apps, "
-    "using faster-whisper, daylog, Flutter, and TailwindCSS."
-)
+DEFAULT_INITIAL_PROMPT = ""
 DEFAULT_REPLACEMENTS: dict[str, str] = {
     "day log": "daylog",
     "fast whisper": "faster-whisper",
@@ -95,9 +92,7 @@ class AppConfig:
         raw_replacements = data.get("replacements", DEFAULT_REPLACEMENTS)
         if isinstance(raw_replacements, dict):
             replacements = {
-                str(k): str(v)
-                for k, v in raw_replacements.items()
-                if str(k).strip()
+                str(k): str(v) for k, v in raw_replacements.items() if str(k).strip()
             }
         else:
             replacements = dict(DEFAULT_REPLACEMENTS)
@@ -142,7 +137,10 @@ def load_config(path: Path = DEFAULT_CONFIG_PATH) -> AppConfig:
         try:
             save_config(config, path)
         except OSError as error:
-            print(f"Warning: could not write default config to {path}: {error}", flush=True)
+            print(
+                f"Warning: could not write default config to {path}: {error}",
+                flush=True,
+            )
         return config
 
     try:
