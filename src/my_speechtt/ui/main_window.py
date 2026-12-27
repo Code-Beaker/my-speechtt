@@ -34,6 +34,7 @@ from my_speechtt.ui.components import (
     DictatingView,
     DictionaryView,
     InsightsView,
+    RecordingPill,
     SettingsView,
 )
 from my_speechtt.ui.history_store import DEFAULT_HISTORY_PATH, HistoryStore
@@ -107,6 +108,11 @@ class VoiceApp(QMainWindow):
         self.resize(720, 620)
 
         self._build_ui()
+        self.recording_pill = RecordingPill(
+            self.palette_tokens,
+            level_provider=self.recorder.get_level,
+        )
+        self.recording_pill.stop_requested.connect(self.stop_recording)
         self._apply_theme(self.config.theme, persist=False)
 
         app = QApplication.instance()
@@ -176,7 +182,9 @@ class VoiceApp(QMainWindow):
 
         self._nav_group = QButtonGroup(self)
         self._nav_group.setExclusive(True)
-        for index, label in enumerate(("Dictate", "Dictionary", "Insights", "Settings")):
+        for index, label in enumerate(
+            ("Dictate", "Dictionary", "Insights", "Settings")
+        ):
             btn = QPushButton(label)
             btn.setCheckable(True)
             btn.setProperty("navTab", "true")
@@ -239,6 +247,7 @@ class VoiceApp(QMainWindow):
         )
         self.settings_view.set_theme_selection(mode)
         self.insights_view.set_theme(self.palette_tokens, self.typography)
+        self.recording_pill.set_theme(self.palette_tokens)
         self.status_dot.set_color(
             status_dot_color(self._status_state, self.palette_tokens)
         )
@@ -280,7 +289,11 @@ class VoiceApp(QMainWindow):
             self.loader = None
 
     def _switch_model(self, model_size: str) -> None:
-        if self.recorder.recording or self.worker is not None or self.loader is not None:
+        if (
+            self.recorder.recording
+            or self.worker is not None
+            or self.loader is not None
+        ):
             self.settings_view.set_model_loading(
                 False, "Wait until current dictation finishes before switching models."
             )
@@ -322,13 +335,15 @@ class VoiceApp(QMainWindow):
                 enabled=True,
                 recording=True,
             )
-            notify("Recording... press the shortcut to stop")
+            self.recording_pill.show_pill()
+            # notify("Recording... press the shortcut to stop")
         except Exception as error:
             self.show_error(str(error))
 
     def stop_recording(self) -> None:
         if not self.recorder.recording:
             return
+        self.recording_pill.hide_pill()
         try:
             audio, reason = self.recorder.stop()
             if reason is not None:
@@ -363,7 +378,7 @@ class VoiceApp(QMainWindow):
             self.insights_view.update_entries(self.history.entries)
             copy_to_clipboard(text)
             paste_from_clipboard()
-            notify("Transcript pasted")
+            # notify("Transcript pasted")
             self._set_status("ready", "Copied & pasted")
         else:
             self._set_status("ready", "No speech detected")
@@ -378,9 +393,10 @@ class VoiceApp(QMainWindow):
         self.insights_view.update_entries(self.history.entries)
 
     def show_error(self, message: str) -> None:
+        self.recording_pill.hide_pill()
         self._set_status("error", f"Error: {message}")
         print("Error:", message, flush=True)
-        notify("Error: " + message)
+        # notify("Error: " + message)
 
     def worker_finished(self) -> None:
         self.worker = None
@@ -401,6 +417,8 @@ class VoiceApp(QMainWindow):
 
     def cleanup(self) -> None:
         self._quitting = True
+        self.recording_pill.hide_pill()
+        self.recording_pill.close()
         self.recorder.close()
         self.shortcut_server.close()
         if self.worker is not None:

@@ -17,11 +17,21 @@ class AudioRecorder:
         self._stream: sd.InputStream | None = None
         self._chunks: list[np.ndarray] = []
         self._lock = threading.Lock()
+        self._level: float = 0.0
         self.recording = False
 
+    def get_level(self) -> float:
+        """Return latest normalized microphone RMS level in [0.0, 1.0]."""
+        with self._lock:
+            return self._level
+
     def _callback(self, indata, frames, time, status) -> None:
+        rms = float(np.sqrt(np.mean(np.square(indata)))) if indata.size else 0.0
+        # Gentle boost & soft curve so normal speech reads clearly
+        level = min(1.0, (rms * 10.0) ** 0.75)
         with self._lock:
             self._chunks.append(indata.copy())
+            self._level = level
 
     def start(self) -> None:
         if self.recording:
@@ -29,6 +39,7 @@ class AudioRecorder:
 
         with self._lock:
             self._chunks.clear()
+            self._level = 0.0
             self.recording = True
 
         try:
@@ -70,6 +81,8 @@ class AudioRecorder:
         return audio, None
 
     def close(self) -> None:
+        with self._lock:
+            self._level = 0.0
         if self._stream is not None:
             try:
                 self._stream.stop()
