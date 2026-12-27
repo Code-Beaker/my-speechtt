@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 DEFAULT_MODEL_SIZE = "base.en"
+SAFE_FALLBACK_MODELS = ("base.en", "tiny.en")
 DEFAULT_SAMPLE_RATE = 16000
 DEFAULT_CHANNELS = 1
 DEFAULT_HOTWORDS = (
@@ -52,6 +53,7 @@ class AppConfig:
         default_factory=lambda: dict(DEFAULT_REPLACEMENTS)
     )
     theme: str = DEFAULT_THEME
+    pending_model: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -62,6 +64,7 @@ class AppConfig:
             "initial_prompt": self.initial_prompt,
             "replacements": dict(self.replacements),
             "theme": self.theme,
+            "pending_model": self.pending_model,
         }
 
     @classmethod
@@ -101,6 +104,10 @@ class AppConfig:
         if theme not in VALID_THEMES:
             theme = DEFAULT_THEME
 
+        pending_model = data.get("pending_model", "")
+        if not isinstance(pending_model, str):
+            pending_model = ""
+
         return cls(
             model_size=model_size.strip(),
             sample_rate=sample_rate,
@@ -109,6 +116,7 @@ class AppConfig:
             initial_prompt=initial_prompt,
             replacements=replacements,
             theme=theme,
+            pending_model=pending_model.strip(),
         )
 
 

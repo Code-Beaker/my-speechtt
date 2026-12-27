@@ -24,6 +24,7 @@ from my_speechtt.core import (
     load_config,
     save_config,
 )
+from my_speechtt.core.config import SAFE_FALLBACK_MODELS
 from my_speechtt.platform import (
     ShortcutServer,
     close_paste_device,
@@ -142,7 +143,9 @@ class VoiceApp(QMainWindow):
         self.tray.activated.connect(self._on_tray_activated)
         self.tray.show()
 
-        self._start_model_load(self.config.model_size)
+        self._fallback_notice = ""
+        startup_model = self._resolve_startup_model()
+        self._start_model_load(startup_model)
 
     def _build_ui(self) -> None:
         shell = QWidget()
@@ -276,8 +279,35 @@ class VoiceApp(QMainWindow):
         self.config.replacements = replacements
         self._save_current_config()
 
+    def _pick_fallback_model(self, failed_model: str) -> str | None:
+        for candidate in SAFE_FALLBACK_MODELS:
+            if candidate != failed_model:
+                return candidate
+        return None
+
+    def _resolve_startup_model(self) -> str:
+        """If the previous launch crashed or hung while loading a model, fall back safely."""
+        if self.config.pending_model:
+            crashed_model = self.config.pending_model
+            fallback = (
+                self._pick_fallback_model(crashed_model) or SAFE_FALLBACK_MODELS[-1]
+            )
+            self.config.pending_model = ""
+            self.config.model_size = fallback
+            self._save_current_config()
+            self.settings_view.set_model_selection(fallback)
+            self._fallback_notice = (
+                f"Previous load of {crashed_model} didn't finish; using {fallback}"
+            )
+            print(self._fallback_notice, flush=True)
+            return fallback
+        return self.config.model_size
+
     def _start_model_load(self, model_size: str) -> None:
         self._model_ready = False
+        self.config.pending_model = model_size
+        self._save_current_config()
+        self.settings_view.set_model_selection(model_size)
         self.dictating_view.set_button_state("Loading model…", enabled=False)
         self.settings_view.set_model_loading(True, f"Loading {model_size}…")
         self._set_status("loading", f"Loading {model_size}")
@@ -285,7 +315,7 @@ class VoiceApp(QMainWindow):
         loader = ModelLoader(model_size)
         self.loader = loader
         loader.loaded.connect(self._model_loaded)
-        loader.failed.connect(self._model_load_failed)
+        loader.failed.connect(lambda msg, m=model_size: self._model_load_failed(m, msg))
         loader.finished.connect(lambda: self._on_loader_finished(loader))
         loader.start()
 
@@ -303,24 +333,60 @@ class VoiceApp(QMainWindow):
                 False, "Wait until current dictation finishes before switching models."
             )
             return
-        self.config.model_size = model_size
-        self._save_current_config()
+        # Save model_size only after loading succeeds so a crash/hang never traps startup.
+        self._fallback_notice = ""
         self._start_model_load(model_size)
 
     def _model_loaded(self, model, model_size: str) -> None:
         self.model = model
         self._model_ready = True
         self._active_model_size = model_size
+        self.config.model_size = model_size
+        self.config.pending_model = ""
+        self._save_current_config()
+        self.settings_view.set_model_selection(model_size)
         self.dictating_view.set_button_state("Hold to Speak", enabled=True)
-        self.settings_view.set_model_loading(False, f"Active model: {model_size}")
-        self._set_status("ready", "Ready")
+        if self._fallback_notice:
+            self.settings_view.set_model_loading(False, self._fallback_notice)
+            self._set_status("ready", f"Ready ({model_size})")
+            self._fallback_notice = ""
+        else:
+            self.settings_view.set_model_loading(False, f"Active model: {model_size}")
+            self._set_status("ready", "Ready")
         print(f"Whisper ({model_size}) is ready!", flush=True)
 
-    def _model_load_failed(self, message: str) -> None:
-        self.settings_view.set_model_loading(False, f"Load failed: {message}")
+    def _model_load_failed(self, failed_model: str, message: str) -> None:
+        self.config.pending_model = ""
+        self._save_current_config()
+
         if self.model is not None:
+            # Keep previously loaded working model active.
             self._model_ready = True
+            self.settings_view.set_model_selection(self._active_model_size)
+            self.settings_view.set_model_loading(
+                False,
+                f"Could not load {failed_model}; staying on {self._active_model_size}.",
+            )
             self.dictating_view.set_button_state("Hold to Speak", enabled=True)
+            self.show_error(f"Could not load {failed_model}: {message}")
+            return
+
+        # Startup failure with no model loaded yet: fall back to a smaller safe model.
+        fallback = self._pick_fallback_model(failed_model)
+        if fallback is not None and failed_model not in SAFE_FALLBACK_MODELS:
+            self._fallback_notice = (
+                f"Could not load {failed_model}; fell back to {fallback}."
+            )
+            print(self._fallback_notice, flush=True)
+            self._start_model_load(fallback)
+            return
+        if failed_model == "base.en":
+            self._fallback_notice = "Could not load base.en; fell back to tiny.en."
+            print(self._fallback_notice, flush=True)
+            self._start_model_load("tiny.en")
+            return
+
+        self.settings_view.set_model_loading(False, f"Load failed: {message}")
         self.show_error(message)
 
     def handle_toggle(self) -> None:

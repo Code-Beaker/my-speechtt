@@ -149,6 +149,11 @@ class SettingsView(QWidget):
         self.model_combo.setEnabled(not loading)
         self.model_status.setText(message)
 
+    def set_model_selection(self, model_size: str) -> None:
+        idx = self.model_combo.findData(model_size)
+        if idx >= 0:
+            self.model_combo.setCurrentIndex(idx)
+
     def set_theme_selection(self, theme_mode: str) -> None:
         btn = self._theme_buttons.get(theme_mode) or self._theme_buttons["system"]
         btn.setChecked(True)
