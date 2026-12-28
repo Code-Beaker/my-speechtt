@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 from typing import Callable
 
-from PySide6.QtCore import QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
     QApplication,
@@ -177,6 +177,11 @@ class RecordingPill(QWidget):
         self._timer.setInterval(_TICK_MS)
         self._timer.timeout.connect(self._tick)
 
+        self._fade_anim = QPropertyAnimation(self, b"windowOpacity", self)
+        self._fade_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._fade_anim.finished.connect(self._on_fade_finished)
+        self._hiding = False
+
     def set_theme(self, palette: ThemePalette) -> None:
         self._palette = palette
         self._dot.set_theme(palette)
@@ -193,19 +198,43 @@ class RecordingPill(QWidget):
         y = geo.y() + geo.height() - self.height() - 28
         self.move(x, y)
 
+    def _on_fade_finished(self) -> None:
+        if self._hiding:
+            self._hiding = False
+            if self._timer.isActive():
+                self._timer.stop()
+            self._bars.reset()
+            self.hide()
+
     def show_pill(self) -> None:
+        self._hiding = False
+        self._fade_anim.stop()
         self._bars.reset()
         self.position_bottom_center()
+        self.setWindowOpacity(0.0)
         self.show()
         self.raise_()
         if not self._timer.isActive():
             self._timer.start()
+        self._fade_anim.setDuration(150)
+        self._fade_anim.setStartValue(0.0)
+        self._fade_anim.setEndValue(1.0)
+        self._fade_anim.start()
 
-    def hide_pill(self) -> None:
-        if self._timer.isActive():
-            self._timer.stop()
-        self._bars.reset()
-        self.hide()
+    def hide_pill(self, immediate: bool = False) -> None:
+        self._fade_anim.stop()
+        if immediate or not self.isVisible():
+            self._hiding = False
+            if self._timer.isActive():
+                self._timer.stop()
+            self._bars.reset()
+            self.hide()
+            return
+        self._hiding = True
+        self._fade_anim.setDuration(120)
+        self._fade_anim.setStartValue(self.windowOpacity())
+        self._fade_anim.setEndValue(0.0)
+        self._fade_anim.start()
 
     def _tick(self) -> None:
         level = self._level_provider() if self._level_provider is not None else 0.0

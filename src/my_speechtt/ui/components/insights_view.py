@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QEasingCurve, QRectF, Qt, QVariantAnimation
 from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
     QFrame,
@@ -109,7 +109,25 @@ class DailyBarChart(QWidget):
         self._palette = palette
         self._typo = typo
         self._data: list[DailyCount] = []
+        self._progress = 1.0
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(320)
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(1.0)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._anim.valueChanged.connect(self._on_anim_value)
         self.setMinimumHeight(112)
+
+    def _on_anim_value(self, value) -> None:
+        self._progress = float(value)
+        self.update()
+
+    def animate_in(self) -> None:
+        if not self._data:
+            return
+        self._anim.stop()
+        self._progress = 0.0
+        self._anim.start()
 
     def set_theme(self, palette: ThemePalette, typo: Typography) -> None:
         self._palette = palette
@@ -165,7 +183,7 @@ class DailyBarChart(QWidget):
             painter.drawRoundedRect(QRectF(x, top_pad, bar_w, chart_h - 1), 4, 4)
 
             if max_words > 0 and item.words > 0:
-                bh = max(4.0, (item.words / max_words) * (chart_h - 1))
+                bh = max(4.0, (item.words / max_words) * (chart_h - 1) * self._progress)
                 by = baseline_y - bh - 1
                 painter.setBrush(today_color if is_today else bar_color)
                 painter.drawRoundedRect(QRectF(x, by, bar_w, bh), 4, 4)
@@ -339,6 +357,9 @@ class InsightsView(QWidget):
 
     def set_theme(self, palette: ThemePalette, typo: Typography) -> None:
         self.chart.set_theme(palette, typo)
+
+    def animate_in(self) -> None:
+        self.chart.animate_in()
 
     def update_entries(self, entries: list[TranscriptEntry]) -> None:
         has_entries = len(entries) > 0

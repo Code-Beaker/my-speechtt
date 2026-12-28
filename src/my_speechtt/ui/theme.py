@@ -208,6 +208,63 @@ def build_stylesheet(palette: ThemePalette, typo: Typography) -> str:
         background: transparent;
     }}
 
+    QLabel#setupTitle {{
+        font-family: "{typo.serif_display}";
+        font-size: 26px;
+        font-weight: 500;
+        color: {p.text};
+        background: transparent;
+    }}
+
+    QLabel#modelCardTitle {{
+        font-family: "{typo.serif_body}";
+        font-size: 14px;
+        font-weight: 600;
+        color: {p.text};
+        background: transparent;
+    }}
+
+    QLabel#tagAccent {{
+        font-family: "{typo.sans}";
+        font-size: 10px;
+        font-weight: 600;
+        color: {p.accent};
+        background-color: {p.accent_soft};
+        border-radius: 4px;
+        padding: 2px 6px;
+    }}
+
+    QLabel#tagOk {{
+        font-family: "{typo.sans}";
+        font-size: 10px;
+        font-weight: 600;
+        color: {p.ok};
+        background: transparent;
+        border: 1px solid {p.ok};
+        border-radius: 4px;
+        padding: 1px 6px;
+    }}
+
+    QFrame#modelChoiceCard {{
+        background-color: {p.surface};
+        border: 1px solid {p.border};
+        border-radius: 8px;
+    }}
+    QFrame#modelChoiceCard:hover {{
+        background-color: {p.surface_subtle};
+        border-color: {p.border_strong};
+    }}
+    QFrame#modelChoiceCard[selected="true"] {{
+        background-color: {p.accent_soft};
+        border: 1px solid {p.accent};
+    }}
+
+    QFrame#modelManageRow {{
+        background-color: {p.bg};
+        border: 1px solid {p.border};
+        border-radius: 6px;
+    }}
+
     QLabel#fieldLabel {{
         font-family: "{typo.sans}";
         font-size: 12px;
@@ -401,6 +458,11 @@ def build_stylesheet(palette: ThemePalette, typo: Typography) -> str:
     }}
     QPlainTextEdit:focus, QLineEdit:focus {{
         border-color: {p.accent};
+    }}
+    QPlainTextEdit:disabled, QLineEdit:disabled {{
+        background-color: {p.surface_subtle};
+        color: {p.text_muted};
+        border-color: {p.border};
     }}
 
     QComboBox {{

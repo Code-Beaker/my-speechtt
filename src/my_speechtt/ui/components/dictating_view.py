@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from my_speechtt.ui.animations import fade_in
 from my_speechtt.ui.history_store import TranscriptEntry
 
 
@@ -181,3 +182,4 @@ class DictatingView(QWidget):
         card = TranscriptCard(entry)
         card.copy_requested.connect(self.copy_requested.emit)
         self.list_layout.insertWidget(0, card)
+        fade_in(card, duration=190)

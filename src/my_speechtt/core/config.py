@@ -6,8 +6,8 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-DEFAULT_MODEL_SIZE = "base.en"
-SAFE_FALLBACK_MODELS = ("base.en", "tiny.en")
+# Empty string means no model has been selected/downloaded yet -> show first-run setup.
+DEFAULT_MODEL_SIZE = ""
 DEFAULT_SAMPLE_RATE = 16000
 DEFAULT_CHANNELS = 1
 DEFAULT_HOTWORDS = (
@@ -25,12 +25,6 @@ DEFAULT_REPLACEMENTS: dict[str, str] = {
 DEFAULT_THEME = "system"
 
 VALID_THEMES = ("light", "dark", "system")
-AVAILABLE_MODELS: list[tuple[str, str]] = [
-    ("tiny.en", "Tiny (English) — fastest, lowest memory"),
-    ("base.en", "Base (English) — balanced daily default"),
-    ("small.en", "Small (English) — higher accuracy, slower on CPU"),
-    ("medium.en", "Medium (English) — best accuracy, heavy on CPU"),
-]
 
 
 def _default_config_path() -> Path:
@@ -73,7 +67,7 @@ class AppConfig:
             return cls()
 
         model_size = data.get("model_size", DEFAULT_MODEL_SIZE)
-        if not isinstance(model_size, str) or not model_size.strip():
+        if not isinstance(model_size, str):
             model_size = DEFAULT_MODEL_SIZE
 
         sample_rate = data.get("sample_rate", DEFAULT_SAMPLE_RATE)

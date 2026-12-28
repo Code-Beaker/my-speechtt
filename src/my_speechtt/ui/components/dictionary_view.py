@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from my_speechtt.core import AppConfig
+from my_speechtt.core import AppConfig, ModelSpec
 
 
 class DictionaryView(QWidget):
@@ -44,15 +44,15 @@ class DictionaryView(QWidget):
         hw_group.setSpacing(6)
         hw_label = QLabel("Hotwords")
         hw_label.setObjectName("fieldLabel")
-        hw_hint = QLabel(
+        self.hw_hint = QLabel(
             "Comma-separated names, places, or jargon to bias Whisper recognition."
         )
-        hw_hint.setObjectName("helperText")
+        self.hw_hint.setObjectName("helperText")
         self.hotwords_edit = QPlainTextEdit()
         self.hotwords_edit.setFixedHeight(74)
         self.hotwords_edit.textChanged.connect(self._mark_dirty)
         hw_group.addWidget(hw_label)
-        hw_group.addWidget(hw_hint)
+        hw_group.addWidget(self.hw_hint)
         hw_group.addWidget(self.hotwords_edit)
         layout.addLayout(hw_group)
 
@@ -61,15 +61,15 @@ class DictionaryView(QWidget):
         prompt_group.setSpacing(6)
         prompt_label = QLabel("Context prompt")
         prompt_label.setObjectName("fieldLabel")
-        prompt_hint = QLabel(
+        self.prompt_hint = QLabel(
             "A short sentence describing your typical vocabulary or domain."
         )
-        prompt_hint.setObjectName("helperText")
+        self.prompt_hint.setObjectName("helperText")
         self.prompt_edit = QPlainTextEdit()
         self.prompt_edit.setFixedHeight(68)
         self.prompt_edit.textChanged.connect(self._mark_dirty)
         prompt_group.addWidget(prompt_label)
-        prompt_group.addWidget(prompt_hint)
+        prompt_group.addWidget(self.prompt_hint)
         prompt_group.addWidget(self.prompt_edit)
         layout.addLayout(prompt_group)
 
@@ -81,7 +81,9 @@ class DictionaryView(QWidget):
         rep_title_box.setSpacing(2)
         rep_label = QLabel("Replacements")
         rep_label.setObjectName("fieldLabel")
-        rep_hint = QLabel("Case-insensitive whole-word replacements applied after transcription.")
+        rep_hint = QLabel(
+            "Case-insensitive whole-word replacements applied after transcription (works with all models)."
+        )
         rep_hint.setObjectName("helperText")
         rep_title_box.addWidget(rep_label)
         rep_title_box.addWidget(rep_hint)
@@ -139,6 +141,32 @@ class DictionaryView(QWidget):
         outer.addLayout(footer)
 
         self.load_from_config(config)
+
+    def set_active_model(self, spec: ModelSpec | None) -> None:
+        supports_hw = spec.supports_hotwords if spec is not None else True
+        supports_prompt = spec.supports_prompt if spec is not None else True
+        name = spec.display_name if spec is not None else "current model"
+
+        self.hotwords_edit.setEnabled(supports_hw)
+        self.prompt_edit.setEnabled(supports_prompt)
+
+        if supports_hw:
+            self.hw_hint.setText(
+                f"Comma-separated names, places, or jargon to bias {name}."
+            )
+        else:
+            self.hw_hint.setText(
+                f"Whisper only · not used by {name}. Use Replacements below instead."
+            )
+
+        if supports_prompt:
+            self.prompt_hint.setText(
+                f"A short sentence describing your vocabulary to guide {name}."
+            )
+        else:
+            self.prompt_hint.setText(
+                f"Whisper only · not used by {name}."
+            )
 
     def load_from_config(self, config: AppConfig) -> None:
         self._loading = True

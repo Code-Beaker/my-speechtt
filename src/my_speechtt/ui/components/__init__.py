@@ -3,6 +3,7 @@ from .dictionary_view import DictionaryView
 from .insights_view import InsightsView
 from .recording_pill import RecordingPill
 from .settings_view import SettingsView
+from .setup_view import SetupView
 
 __all__ = [
     "DictatingView",
@@ -10,4 +11,5 @@ __all__ = [
     "InsightsView",
     "RecordingPill",
     "SettingsView",
+    "SetupView",
 ]
