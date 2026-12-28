@@ -27,47 +27,17 @@ class ModelSpec:
     is_primary: bool = True  # False for extra TinyASR language packs
 
 
-# Human-friendly labels for popular TinyASR language packs (all run 100% locally).
-_TINYASR_LABELS: dict[str, tuple[str, str, str | None]] = {
-    "en-es-it-pt": ("TinyASR (English)", "English · Spanish · Italian · Portuguese", "en"),
-    "en-ru-uk": ("TinyASR (EN / RU / UK)", "English · Russian · Ukrainian", None),
-    "ta-te-kn-ml": ("TinyASR (South Indian)", "Tamil · Telugu · Kannada · Malayalam", None),
-    "hi-mr-ur": ("TinyASR (Hindi / MR / UR)", "Hindi · Marathi · Urdu", None),
-    "fr-de": ("TinyASR (French / German)", "French · German", None),
-    "ar": ("TinyASR (Arabic)", "Arabic", "ar"),
-    "ja": ("TinyASR (Japanese)", "Japanese", "ja"),
-    "ko": ("TinyASR (Korean)", "Korean", "ko"),
-    "zh": ("TinyASR (Chinese)", "Chinese", "zh"),
-    "nl-sv-no-da-is-af": ("TinyASR (Nordic / Dutch)", "Dutch · Swedish · Norwegian · Danish · Icelandic · Afrikaans", None),
-    "pl-cs-sk": ("TinyASR (West Slavic)", "Polish · Czech · Slovak", None),
-    "id-ms": ("TinyASR (ID / MS)", "Indonesian · Malay", None),
-    "tr-az": ("TinyASR (TR / AZ)", "Turkish · Azerbaijani", None),
-    "vi": ("TinyASR (Vietnamese)", "Vietnamese", "vi"),
-    "bn": ("TinyASR (Bengali)", "Bengali", "bn"),
-    "gu-bn-pa-si-or-as": ("TinyASR (Indic Pack)", "Gujarati · Bengali · Punjabi · Sinhala · Odia · Assamese", None),
-    "th-lo": ("TinyASR (TH / LO)", "Thai · Lao", None),
-    "fa": ("TinyASR (Persian)", "Persian", "fa"),
-    "he": ("TinyASR (Hebrew)", "Hebrew", "he"),
-    "el": ("TinyASR (Greek)", "Greek", "el"),
-    "ro-sq": ("TinyASR (RO / SQ)", "Romanian · Albanian", None),
-    "hu-fi-et": ("TinyASR (HU / FI / ET)", "Hungarian · Finnish · Estonian", None),
-    "lt-lv": ("TinyASR (LT / LV)", "Lithuanian · Latvian", None),
-    "bg-sr-hr-bs-sl-mk": ("TinyASR (South Slavic)", "Bulgarian · Serbian · Croatian · Bosnian · Slovenian · Macedonian", None),
-    "en-fa": ("TinyASR (EN / FA)", "English · Persian", None),
-    "en-km": ("TinyASR (EN / KM)", "English · Khmer", None),
-    "be": ("TinyASR (Belarusian)", "Belarusian", "be"),
-    "am": ("TinyASR (Amharic)", "Amharic", "am"),
-    "ka-hy": ("TinyASR (KA / HY)", "Georgian · Armenian", None),
-    "kk-ky": ("TinyASR (KK / KY)", "Kazakh · Kyrgyz", None),
-    "ku": ("TinyASR (Kurdish)", "Kurdish", "ku"),
-    "mn": ("TinyASR (Mongolian)", "Mongolian", "mn"),
-    "my": ("TinyASR (Burmese)", "Burmese", "my"),
-    "tg": ("TinyASR (Tajik)", "Tajik", "tg"),
-    "tk": ("TinyASR (Turkmen)", "Turkmen", "tk"),
-    "tt-ba": ("TinyASR (TT / BA)", "Tatar · Bashkir", None),
-    "uz": ("TinyASR (Uzbek)", "Uzbek", "uz"),
-    "yue": ("TinyASR (Cantonese)", "Cantonese", "yue"),
-}
+# Focused catalog: English (primary) + Indian TinyASR language packs.
+_INDIAN_TINYASR_PACKS: tuple[tuple[str, str, str, str | None], ...] = (
+    ("hi-mr-ur", "TinyASR (Hindi / Marathi / Urdu)", "Hindi · Marathi · Urdu", None),
+    ("ta-te-kn-ml", "TinyASR (South Indian)", "Tamil · Telugu · Kannada · Malayalam", None),
+    (
+        "gu-bn-pa-si-or-as",
+        "TinyASR (Indic Pack)",
+        "Gujarati · Bengali · Punjabi · Sinhala · Odia · Assamese",
+        None,
+    ),
+)
 
 
 def _tinyasr_size_label(source_id: str) -> str:
@@ -147,16 +117,13 @@ def _build_catalog() -> list[ModelSpec]:
         ),
     ]
 
-    # Add remaining official TinyASR language packs for users who want other languages.
+    # Include only Indian TinyASR language packs to keep the list compact and focused.
     available_ids = (
-        _tinyasr_models.MODEL_IDS if _tinyasr_models is not None else tuple(_TINYASR_LABELS)
+        set(_tinyasr_models.MODEL_IDS) if _tinyasr_models is not None else None
     )
-    for pack_id in available_ids:
-        if pack_id == "en-es-it-pt":
+    for pack_id, display, langs, lang_hint in _INDIAN_TINYASR_PACKS:
+        if available_ids is not None and pack_id not in available_ids:
             continue
-        display, langs, lang_hint = _TINYASR_LABELS.get(
-            pack_id, (f"TinyASR ({pack_id})", pack_id, None)
-        )
         items.append(
             ModelSpec(
                 id=f"tinyasr:{pack_id}",

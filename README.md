@@ -1,6 +1,6 @@
-# MySpeechTT
+# Bolo!
 
-A local voice dictation desktop app for Linux built with **PySide6** and **[faster-whisper](https://github.com/SYSTRAN/faster-whisper)**. Everything runs locally on your machine — no cloud APIs required.
+**Bolo!** (*"Say it!"* in Hindi) is a local voice dictation desktop app for Linux built with **PySide6**, **[faster-whisper](https://github.com/SYSTRAN/faster-whisper)**, and **[TinyASR](https://huggingface.co/TelegramMessenger/TinyASR)**. Everything runs locally on your machine — no cloud APIs required.
 
 > [!WARNING]
 > This software has only been tested on **Ubuntu 24.04 LTS (GNOME Wayland)**. Support for other operating systems and desktop environments is not yet guaranteed.
@@ -42,7 +42,7 @@ uv sync
 
 ### 3. Enable `/dev/uinput` for auto-paste (one-time)
 
-MySpeechTT uses `evdev` (`UInput`) to send `Ctrl+V` after copying the transcript to your clipboard:
+Bolo! uses `evdev` (`UInput`) to send `Ctrl+V` after copying the transcript to your clipboard:
 
 ```bash
 sudo usermod -aG input $USER

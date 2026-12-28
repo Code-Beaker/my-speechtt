@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+import re
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QPalette
@@ -62,6 +63,22 @@ DARK_PALETTE = ThemePalette(
     error="#E07567",
 )
 
+# Curated muted editorial accent presets: id -> (label, light tuple, dark tuple)
+# Tuple format: (accent, accent_hover, accent_soft)
+ACCENT_PRESETS: dict[str, tuple[str, tuple[str, str, str], tuple[str, str, str]]] = {
+    "terracotta": ("Terracotta", ("#B85239", "#A2462F", "#F5E7E3"), ("#D47259", "#DC826B", "#31221E")),
+    "forest": ("Forest", ("#3B6E5C", "#305B4C", "#E4EFEA"), ("#62A48C", "#74B29B", "#1F2E28")),
+    "slate": ("Slate Blue", ("#3D5A80", "#324A6A", "#E5ECF4"), ("#769BC7", "#88AAD2", "#202A36")),
+    "amber": ("Amber", ("#A66D2E", "#8E5C25", "#F5ECDF"), ("#D49E5A", "#DEAE70", "#30271B")),
+    "plum": ("Plum", ("#7A465C", "#663A4C", "#F2E6EC"), ("#B57891", "#C28BA1", "#2D2127")),
+}
+
+FONT_SCALE_OFFSETS: dict[str, int] = {
+    "small": -1,
+    "medium": 0,
+    "large": 2,
+}
+
 
 def _pick_font(candidates: list[str], fallback: str) -> str:
     available = set(QFontDatabase.families())
@@ -74,56 +91,120 @@ def _pick_font(candidates: list[str], fallback: str) -> str:
 class Typography:
     """Resolved serif, sans-serif, and monospace font families for this system."""
 
-    def __init__(self) -> None:
-        self.serif_display = _pick_font(
-            ["Noto Serif Display", "Noto Serif", "Bitstream Charter", "Liberation Serif"],
-            "serif",
-        )
-        self.serif_body = _pick_font(
-            ["Noto Serif", "Bitstream Charter", "Liberation Serif", "DejaVu Serif"],
-            "serif",
-        )
-        self.sans = _pick_font(
-            ["Inter 18pt", "Geist", "Noto Sans", "Liberation Sans"],
-            "sans-serif",
-        )
+    def __init__(self, mode: str = "editorial", system_family: str | None = None) -> None:
+        self.mode = mode if mode in ("editorial", "system") else "editorial"
         self.mono = _pick_font(
             ["JetBrains Mono", "Fira Code", "Source Code Pro", "Liberation Mono"],
             "monospace",
         )
+        if self.mode == "system":
+            if not system_family:
+                app = QApplication.instance()
+                if app is not None:
+                    system_family = app.font().family()
+            sys_font = system_family or "sans-serif"
+            self.serif_display = sys_font
+            self.serif_body = sys_font
+            self.sans = sys_font
+        else:
+            self.serif_display = _pick_font(
+                [
+                    "Playfair Display",
+                    "Noto Serif Display",
+                    "Noto Serif",
+                    "Bitstream Charter",
+                    "Liberation Serif",
+                ],
+                "serif",
+            )
+            self.serif_body = _pick_font(
+                [
+                    "Playfair Display",
+                    "Noto Serif",
+                    "Bitstream Charter",
+                    "Liberation Serif",
+                    "DejaVu Serif",
+                ],
+                "serif",
+            )
+            self.sans = _pick_font(
+                [
+                    "Google Sans Flex",
+                    "Inter 18pt",
+                    "Geist",
+                    "Noto Sans",
+                    "Liberation Sans",
+                ],
+                "sans-serif",
+            )
+
+    def summary(self) -> str:
+        if self.mode == "system":
+            return f"System default ({self.sans})"
+        return f"{self.serif_display} + {self.sans}"
 
 
-def resolve_palette(theme_mode: str) -> ThemePalette:
+def resolve_palette(theme_mode: str, accent_color: str = "terracotta") -> ThemePalette:
     mode = (theme_mode or "system").lower()
+    base = LIGHT_PALETTE
     if mode == "dark":
-        return DARK_PALETTE
-    if mode == "light":
-        return LIGHT_PALETTE
+        base = DARK_PALETTE
+    elif mode == "light":
+        base = LIGHT_PALETTE
+    else:
+        app = QApplication.instance()
+        if app is not None:
+            resolved = False
+            try:
+                scheme = app.styleHints().colorScheme()
+                if scheme == Qt.ColorScheme.Dark:
+                    base = DARK_PALETTE
+                    resolved = True
+                elif scheme == Qt.ColorScheme.Light:
+                    base = LIGHT_PALETTE
+                    resolved = True
+            except AttributeError:
+                pass
+            if not resolved:
+                bg = app.palette().color(QPalette.ColorRole.Window)
+                if bg.lightness() < 128:
+                    base = DARK_PALETTE
 
-    app = QApplication.instance()
-    if app is not None:
-        try:
-            scheme = app.styleHints().colorScheme()
-            if scheme == Qt.ColorScheme.Dark:
-                return DARK_PALETTE
-            if scheme == Qt.ColorScheme.Light:
-                return LIGHT_PALETTE
-        except AttributeError:
-            pass
-        bg = app.palette().color(QPalette.ColorRole.Window)
-        if bg.lightness() < 128:
-            return DARK_PALETTE
-    return LIGHT_PALETTE
+    preset = ACCENT_PRESETS.get(accent_color) or ACCENT_PRESETS["terracotta"]
+    accent, accent_hover, accent_soft = preset[2] if base.name == "dark" else preset[1]
+    return replace(
+        base,
+        accent=accent,
+        accent_hover=accent_hover,
+        accent_soft=accent_soft,
+    )
 
 
-def apply_app_font(app: QApplication, typography: Typography) -> None:
-    font = QFont(typography.sans, 10)
+def apply_app_font(
+    app: QApplication, typography: Typography, font_scale: str = "medium"
+) -> None:
+    offset = FONT_SCALE_OFFSETS.get(font_scale, 0)
+    font = QFont(typography.sans, max(8, 10 + offset))
     app.setFont(font)
 
 
-def build_stylesheet(palette: ThemePalette, typo: Typography) -> str:
+def _scale_font_sizes(qss: str, offset: int) -> str:
+    if offset == 0:
+        return qss
+
+    def _replace(match: re.Match[str]) -> str:
+        size = int(match.group(1))
+        return f"font-size: {max(10, size + offset)}px;"
+
+    return re.sub(r"font-size:\s*(\d+)px;", _replace, qss)
+
+
+def build_stylesheet(
+    palette: ThemePalette, typo: Typography, font_scale: str = "medium"
+) -> str:
     p = palette
-    return f"""
+    offset = FONT_SCALE_OFFSETS.get(font_scale, 0)
+    qss = f"""
     QWidget {{
         background-color: {p.bg};
         color: {p.text};
@@ -562,6 +643,7 @@ def build_stylesheet(palette: ThemePalette, typo: Typography) -> str:
         background-color: {p.surface_subtle};
     }}
     """
+    return _scale_font_sizes(qss, offset)
 
 
 def status_dot_color(state: str, palette: ThemePalette) -> QColor:

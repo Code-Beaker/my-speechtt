@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QIcon, QPainter, QPaintEvent
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPaintEvent, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -57,6 +58,47 @@ from my_speechtt.ui.theme import (
     resolve_palette,
     status_dot_color,
 )
+
+
+APP_NAME = "Bolo!"
+_LOGO_PATH = Path(__file__).resolve().parent.parent / "assets" / "bolo.png"
+_TRAY_ICON_PATH = Path(__file__).resolve().parent.parent / "assets" / "bolo-tray.png"
+
+
+def _rounded_logo_pixmap(size: int = 26) -> QPixmap | None:
+    if not _LOGO_PATH.is_file():
+        return None
+    src = QPixmap(str(_LOGO_PATH))
+    if src.isNull():
+        return None
+    scaled = src.scaled(
+        size,
+        size,
+        Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+        Qt.TransformationMode.SmoothTransformation,
+    )
+    out = QPixmap(size, size)
+    out.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(out)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    path = QPainterPath()
+    path.addRoundedRect(0, 0, size, size, 6, 6)
+    painter.setClipPath(path)
+    painter.drawPixmap(0, 0, scaled)
+    painter.end()
+    return out
+
+
+def _app_icon() -> QIcon:
+    if _LOGO_PATH.is_file():
+        return QIcon(str(_LOGO_PATH))
+    return QIcon.fromTheme("audio-input-microphone")
+
+
+def _tray_icon() -> QIcon:
+    if _TRAY_ICON_PATH.is_file():
+        return QIcon(str(_TRAY_ICON_PATH))
+    return _app_icon()
 
 
 class StatusDot(QWidget):
@@ -139,10 +181,18 @@ class VoiceApp(QMainWindow):
         self.downloader: ModelDownloader | None = None
         self.worker: TranscriptionWorker | None = None
 
-        self.typography = Typography()
-        self.palette_tokens = resolve_palette(self.config.theme)
+        app = QApplication.instance()
+        self._system_font_family = app.font().family() if app is not None else "sans-serif"
+        self.typography = Typography(
+            mode=self.config.font_family_mode,
+            system_family=self._system_font_family,
+        )
+        self.palette_tokens = resolve_palette(
+            self.config.theme, self.config.accent_color
+        )
 
-        self.setWindowTitle("Dictation")
+        self.setWindowTitle(APP_NAME)
+        self.setWindowIcon(_app_icon())
         self.setMinimumSize(620, 540)
         self.resize(740, 650)
 
@@ -150,6 +200,7 @@ class VoiceApp(QMainWindow):
         self.recording_pill = RecordingPill(
             self.palette_tokens,
             level_provider=self.recorder.get_level,
+            style=self.config.pill_style,
         )
         self.recording_pill.stop_requested.connect(self.stop_recording)
         self._apply_theme(self.config.theme, persist=False)
@@ -169,8 +220,8 @@ class VoiceApp(QMainWindow):
         # Pre-create virtual keyboard once at startup so the first paste is instant.
         init_paste_device()
 
-        self.tray = QSystemTrayIcon(QIcon.fromTheme("audio-input-microphone"), self)
-        self.tray.setToolTip("Dictation")
+        self.tray = QSystemTrayIcon(_tray_icon(), self)
+        self.tray.setToolTip(APP_NAME)
         menu = QMenu(self)
         menu.addAction("Show", self.show_and_raise)
         menu.addSeparator()
@@ -200,7 +251,15 @@ class VoiceApp(QMainWindow):
         header.setContentsMargins(0, 0, 0, 12)
         header.setSpacing(12)
 
-        title = QLabel("Dictation")
+        logo_pix = _rounded_logo_pixmap(28)
+        if logo_pix is not None:
+            logo_lbl = QLabel()
+            logo_lbl.setPixmap(logo_pix)
+            logo_lbl.setFixedSize(28, 28)
+            logo_lbl.setStyleSheet("background: transparent;")
+            header.addWidget(logo_lbl)
+
+        title = QLabel(APP_NAME)
         title.setObjectName("appTitle")
         header.addWidget(title)
         header.addStretch()
@@ -281,6 +340,18 @@ class VoiceApp(QMainWindow):
         self.settings_view.theme_changed.connect(
             lambda mode: self._apply_theme(mode, persist=True)
         )
+        self.settings_view.accent_changed.connect(
+            lambda accent: self._apply_accent(accent)
+        )
+        self.settings_view.font_scale_changed.connect(
+            lambda scale: self._apply_font_scale(scale)
+        )
+        self.settings_view.font_family_changed.connect(
+            lambda mode: self._apply_font_family(mode)
+        )
+        self.settings_view.pill_style_changed.connect(
+            lambda style: self._apply_pill_style(style)
+        )
 
     def _switch_main_tab(self, index: int) -> None:
         if self.stack.currentIndex() == index:
@@ -305,7 +376,7 @@ class VoiceApp(QMainWindow):
         self.setup_view.refresh_cached_badges()
         self.mode_stack.setCurrentIndex(1)
         self._set_status("idle", "Choose a model")
-        self.tray.setToolTip("Dictation — setup required")
+        self.tray.setToolTip(f"{APP_NAME} — setup required")
 
     def _exit_setup_mode(self) -> None:
         self._in_setup = False
@@ -324,14 +395,50 @@ class VoiceApp(QMainWindow):
         next_mode = "light" if self.palette_tokens.name == "dark" else "dark"
         self._apply_theme(next_mode, persist=True)
 
+    def _apply_accent(self, accent_color: str) -> None:
+        self.config.accent_color = accent_color
+        self._apply_theme(self.config.theme, persist=True)
+
+    def _apply_font_scale(self, font_scale: str) -> None:
+        self.config.font_scale = font_scale
+        self._apply_theme(self.config.theme, persist=True)
+
+    def _apply_font_family(self, mode: str) -> None:
+        self.config.font_family_mode = mode
+        self.typography = Typography(
+            mode=mode, system_family=self._system_font_family
+        )
+        self._apply_theme(self.config.theme, persist=True)
+
+    def _apply_pill_style(self, style: str) -> None:
+        self.config.pill_style = style
+        self.recording_pill.set_style(style)
+        self.settings_view.set_pill_style_selection(style)
+        self._save_current_config()
+
     def _apply_theme(self, mode: str, persist: bool = True) -> None:
         self.config.theme = mode
-        self.palette_tokens = resolve_palette(mode)
-        self.setStyleSheet(build_stylesheet(self.palette_tokens, self.typography))
+        self.palette_tokens = resolve_palette(mode, self.config.accent_color)
+        self.setStyleSheet(
+            build_stylesheet(
+                self.palette_tokens, self.typography, self.config.font_scale
+            )
+        )
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            apply_app_font(app, self.typography, self.config.font_scale)
         self.theme_toggle_btn.setText(
             "Light" if self.palette_tokens.name == "dark" else "Dark"
         )
         self.settings_view.set_theme_selection(mode)
+        self.settings_view.set_accent_selection(
+            self.config.accent_color, self.palette_tokens
+        )
+        self.settings_view.set_font_scale_selection(self.config.font_scale)
+        self.settings_view.set_font_family_selection(
+            self.config.font_family_mode, self.typography.summary()
+        )
+        self.settings_view.set_pill_style_selection(self.config.pill_style)
         self.settings_view.set_theme(self.palette_tokens)
         self.setup_view.set_theme(self.palette_tokens)
         self.insights_view.set_theme(self.palette_tokens, self.typography)
@@ -363,9 +470,9 @@ class VoiceApp(QMainWindow):
         self.settings_view.set_active_model(spec)
         self.dictionary_view.set_active_model(spec)
         if spec is not None:
-            self.tray.setToolTip(f"Dictation · {spec.display_name}")
+            self.tray.setToolTip(f"{APP_NAME} · {spec.display_name}")
         else:
-            self.tray.setToolTip("Dictation")
+            self.tray.setToolTip(APP_NAME)
 
     def _resolve_startup_model(self) -> str:
         """If the previous launch crashed or hung while loading a model, fall back safely."""

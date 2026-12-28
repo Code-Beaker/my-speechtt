@@ -125,7 +125,7 @@ class SetupView(QWidget):
             self._list_layout.addWidget(card)
 
         # Toggle for other TinyASR language packs
-        self._more_btn = QPushButton("Show other TinyASR languages…")
+        self._more_btn = QPushButton("Show Indian TinyASR languages…")
         self._more_btn.setObjectName("ghostButton")
         self._more_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._more_btn.clicked.connect(self._toggle_more_languages)
@@ -183,9 +183,9 @@ class SetupView(QWidget):
         expanding = not self._more_container.isVisible()
         self._more_container.setVisible(expanding)
         self._more_btn.setText(
-            "Hide other TinyASR languages"
+            "Hide Indian TinyASR languages"
             if expanding
-            else "Show other TinyASR languages…"
+            else "Show Indian TinyASR languages…"
         )
 
     def select_model(self, model_id: str) -> None:

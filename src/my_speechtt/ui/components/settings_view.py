@@ -27,8 +27,9 @@ from my_speechtt.core import (
 )
 from my_speechtt.platform import DEFAULT_SOCKET_PATH
 from my_speechtt.ui.animations import ThinProgressBar
+from my_speechtt.ui.components.recording_pill import PILL_STYLES, PillPreviewWidget
 from my_speechtt.ui.history_store import DEFAULT_HISTORY_PATH
-from my_speechtt.ui.theme import ThemePalette
+from my_speechtt.ui.theme import ACCENT_PRESETS, ThemePalette
 
 
 class SettingsView(QWidget):
@@ -36,6 +37,10 @@ class SettingsView(QWidget):
     model_download_requested = Signal(str)
     model_delete_requested = Signal(str)
     theme_changed = Signal(str)
+    accent_changed = Signal(str)
+    font_scale_changed = Signal(str)
+    font_family_changed = Signal(str)
+    pill_style_changed = Signal(str)
 
     def __init__(
         self,
@@ -126,7 +131,7 @@ class SettingsView(QWidget):
             self._primary_rows_box.addWidget(self._build_model_row(spec))
         manage_layout.addLayout(self._primary_rows_box)
 
-        self._extra_toggle_btn = QPushButton("Other TinyASR languages…")
+        self._extra_toggle_btn = QPushButton("Indian TinyASR languages…")
         self._extra_toggle_btn.setObjectName("ghostButton")
         self._extra_toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._extra_toggle_btn.clicked.connect(self._toggle_extra_rows)
@@ -177,6 +182,121 @@ class SettingsView(QWidget):
         theme_layout.addWidget(t_title)
         theme_layout.addWidget(t_hint)
         theme_layout.addLayout(seg_row)
+
+        # Accent color swatches
+        accent_label = QLabel("Accent color")
+        accent_label.setObjectName("fieldLabel")
+        accent_row = QHBoxLayout()
+        accent_row.setSpacing(10)
+        self._accent_group = QButtonGroup(self)
+        self._accent_group.setExclusive(True)
+        self._accent_buttons: dict[str, QPushButton] = {}
+        self._accent_name_label = QLabel("")
+        self._accent_name_label.setObjectName("helperText")
+
+        for accent_id, (label, light_vals, dark_vals) in ACCENT_PRESETS.items():
+            swatch = QPushButton("")
+            swatch.setCheckable(True)
+            swatch.setFixedSize(26, 26)
+            swatch.setCursor(Qt.CursorShape.PointingHandCursor)
+            swatch.setToolTip(label)
+            swatch.setAccessibleName(label)
+            swatch.setProperty("accentSwatch", accent_id)
+            swatch.clicked.connect(
+                lambda checked=False, aid=accent_id: self.accent_changed.emit(aid)
+            )
+            self._accent_group.addButton(swatch)
+            self._accent_buttons[accent_id] = swatch
+            accent_row.addWidget(swatch)
+        accent_row.addSpacing(4)
+        accent_row.addWidget(self._accent_name_label)
+        accent_row.addStretch()
+
+        # Text size selector
+        font_label = QLabel("Text size")
+        font_label.setObjectName("fieldLabel")
+        font_row = QHBoxLayout()
+        font_row.setSpacing(8)
+        self._font_group = QButtonGroup(self)
+        self._font_group.setExclusive(True)
+        self._font_buttons: dict[str, QPushButton] = {}
+
+        for value, label in (("small", "Small"), ("medium", "Medium"), ("large", "Large")):
+            btn = QPushButton(label)
+            btn.setCheckable(True)
+            btn.setProperty("segment", "true")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(
+                lambda checked=False, v=value: self.font_scale_changed.emit(v)
+            )
+            self._font_group.addButton(btn)
+            self._font_buttons[value] = btn
+            font_row.addWidget(btn)
+        font_row.addStretch()
+
+        theme_layout.addSpacing(4)
+        theme_layout.addWidget(accent_label)
+        theme_layout.addLayout(accent_row)
+        theme_layout.addSpacing(4)
+        theme_layout.addWidget(font_label)
+        theme_layout.addLayout(font_row)
+
+        # Font style (Editorial vs System default)
+        family_label = QLabel("Font style")
+        family_label.setObjectName("fieldLabel")
+        family_row = QHBoxLayout()
+        family_row.setSpacing(8)
+        self._family_group = QButtonGroup(self)
+        self._family_group.setExclusive(True)
+        self._family_buttons: dict[str, QPushButton] = {}
+        for value, label in (("editorial", "Editorial"), ("system", "System default")):
+            btn = QPushButton(label)
+            btn.setCheckable(True)
+            btn.setProperty("segment", "true")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(
+                lambda checked=False, v=value: self.font_family_changed.emit(v)
+            )
+            self._family_group.addButton(btn)
+            self._family_buttons[value] = btn
+            family_row.addWidget(btn)
+        family_row.addStretch()
+        self._family_hint = QLabel("")
+        self._family_hint.setObjectName("helperText")
+
+        theme_layout.addSpacing(4)
+        theme_layout.addWidget(family_label)
+        theme_layout.addLayout(family_row)
+        theme_layout.addWidget(self._family_hint)
+
+        # Recording pill style
+        pill_label = QLabel("Recording pill style")
+        pill_label.setObjectName("fieldLabel")
+        pill_row = QHBoxLayout()
+        pill_row.setSpacing(8)
+        self._pill_group = QButtonGroup(self)
+        self._pill_group.setExclusive(True)
+        self._pill_buttons: dict[str, QPushButton] = {}
+        for value, label in PILL_STYLES:
+            btn = QPushButton(label)
+            btn.setCheckable(True)
+            btn.setProperty("segment", "true")
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.clicked.connect(
+                lambda checked=False, v=value: self.pill_style_changed.emit(v)
+            )
+            self._pill_group.addButton(btn)
+            self._pill_buttons[value] = btn
+            pill_row.addWidget(btn)
+        pill_row.addStretch()
+
+        self._pill_preview = PillPreviewWidget(palette, style=config.pill_style)
+
+        theme_layout.addSpacing(4)
+        theme_layout.addWidget(pill_label)
+        theme_layout.addLayout(pill_row)
+        theme_layout.addSpacing(2)
+        theme_layout.addWidget(self._pill_preview, alignment=Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(theme_card)
 
         # Environment card
@@ -226,6 +346,10 @@ class SettingsView(QWidget):
         if config.model_size:
             self.set_model_selection(config.model_size)
         self.set_theme_selection(config.theme)
+        self.set_accent_selection(config.accent_color, palette)
+        self.set_font_scale_selection(config.font_scale)
+        self.set_font_family_selection(config.font_family_mode)
+        self.set_pill_style_selection(config.pill_style)
         self.refresh_model_states()
 
     def _combo_label(self, spec: ModelSpec) -> str:
@@ -272,9 +396,9 @@ class SettingsView(QWidget):
         expanding = not self._extra_container.isVisible()
         self._extra_container.setVisible(expanding)
         self._extra_toggle_btn.setText(
-            "Hide other TinyASR languages"
+            "Hide Indian TinyASR languages"
             if expanding
-            else "Other TinyASR languages…"
+            else "Indian TinyASR languages…"
         )
 
     def _on_row_action(self, model_id: str) -> None:
@@ -299,6 +423,44 @@ class SettingsView(QWidget):
 
     def set_theme(self, palette: ThemePalette) -> None:
         self.progress.set_theme(palette)
+        self._style_accent_swatches(palette)
+        self._pill_preview.set_theme(palette)
+
+    def _style_accent_swatches(self, palette: ThemePalette) -> None:
+        is_dark = palette.name == "dark"
+        for accent_id, btn in self._accent_buttons.items():
+            _, light_vals, dark_vals = ACCENT_PRESETS[accent_id]
+            color = dark_vals[0] if is_dark else light_vals[0]
+            border = palette.text if btn.isChecked() else palette.border_strong
+            width = 2 if btn.isChecked() else 1
+            btn.setStyleSheet(
+                f"QPushButton {{ background-color: {color}; border: {width}px solid {border}; border-radius: 13px; }}"
+                f"QPushButton:hover {{ border: 2px solid {palette.text}; }}"
+            )
+
+    def set_accent_selection(
+        self, accent_color: str, palette: ThemePalette | None = None
+    ) -> None:
+        accent_id = accent_color if accent_color in self._accent_buttons else "terracotta"
+        self._accent_buttons[accent_id].setChecked(True)
+        self._accent_name_label.setText(ACCENT_PRESETS[accent_id][0])
+        if palette is not None:
+            self._style_accent_swatches(palette)
+
+    def set_font_scale_selection(self, font_scale: str) -> None:
+        btn = self._font_buttons.get(font_scale) or self._font_buttons["medium"]
+        btn.setChecked(True)
+
+    def set_font_family_selection(self, mode: str, summary: str = "") -> None:
+        btn = self._family_buttons.get(mode) or self._family_buttons["editorial"]
+        btn.setChecked(True)
+        if summary:
+            self._family_hint.setText(summary)
+
+    def set_pill_style_selection(self, style: str) -> None:
+        btn = self._pill_buttons.get(style) or self._pill_buttons["bars"]
+        btn.setChecked(True)
+        self._pill_preview.set_style(style)
 
     def set_active_model(self, spec: ModelSpec | None) -> None:
         self._active_model_id = spec.id if spec else ""

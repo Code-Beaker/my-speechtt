@@ -1,5 +1,5 @@
 import subprocess
 
 
-def notify(message: str, title: str = "Voice Dictation") -> None:
+def notify(message: str, title: str = "Bolo!") -> None:
     subprocess.run(["notify-send", title, message])

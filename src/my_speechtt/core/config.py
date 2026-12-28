@@ -23,8 +23,16 @@ DEFAULT_REPLACEMENTS: dict[str, str] = {
     "chad GPT": "ChatGPT",
 }
 DEFAULT_THEME = "system"
+DEFAULT_ACCENT = "terracotta"
+DEFAULT_FONT_SCALE = "medium"
+DEFAULT_FONT_FAMILY_MODE = "editorial"
+DEFAULT_PILL_STYLE = "bars"
 
 VALID_THEMES = ("light", "dark", "system")
+VALID_ACCENTS = ("terracotta", "forest", "slate", "amber", "plum")
+VALID_FONT_SCALES = ("small", "medium", "large")
+VALID_FONT_FAMILY_MODES = ("editorial", "system")
+VALID_PILL_STYLES = ("bars", "wave", "dots", "minimal")
 
 
 def _default_config_path() -> Path:
@@ -47,6 +55,10 @@ class AppConfig:
         default_factory=lambda: dict(DEFAULT_REPLACEMENTS)
     )
     theme: str = DEFAULT_THEME
+    accent_color: str = DEFAULT_ACCENT
+    font_scale: str = DEFAULT_FONT_SCALE
+    font_family_mode: str = DEFAULT_FONT_FAMILY_MODE
+    pill_style: str = DEFAULT_PILL_STYLE
     pending_model: str = ""
 
     def to_dict(self) -> dict:
@@ -58,6 +70,10 @@ class AppConfig:
             "initial_prompt": self.initial_prompt,
             "replacements": dict(self.replacements),
             "theme": self.theme,
+            "accent_color": self.accent_color,
+            "font_scale": self.font_scale,
+            "font_family_mode": self.font_family_mode,
+            "pill_style": self.pill_style,
             "pending_model": self.pending_model,
         }
 
@@ -98,6 +114,22 @@ class AppConfig:
         if theme not in VALID_THEMES:
             theme = DEFAULT_THEME
 
+        accent_color = data.get("accent_color", DEFAULT_ACCENT)
+        if accent_color not in VALID_ACCENTS:
+            accent_color = DEFAULT_ACCENT
+
+        font_scale = data.get("font_scale", DEFAULT_FONT_SCALE)
+        if font_scale not in VALID_FONT_SCALES:
+            font_scale = DEFAULT_FONT_SCALE
+
+        font_family_mode = data.get("font_family_mode", DEFAULT_FONT_FAMILY_MODE)
+        if font_family_mode not in VALID_FONT_FAMILY_MODES:
+            font_family_mode = DEFAULT_FONT_FAMILY_MODE
+
+        pill_style = data.get("pill_style", DEFAULT_PILL_STYLE)
+        if pill_style not in VALID_PILL_STYLES:
+            pill_style = DEFAULT_PILL_STYLE
+
         pending_model = data.get("pending_model", "")
         if not isinstance(pending_model, str):
             pending_model = ""
@@ -110,6 +142,10 @@ class AppConfig:
             initial_prompt=initial_prompt,
             replacements=replacements,
             theme=theme,
+            accent_color=accent_color,
+            font_scale=font_scale,
+            font_family_mode=font_family_mode,
+            pill_style=pill_style,
             pending_model=pending_model.strip(),
         )
 
