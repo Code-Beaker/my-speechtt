@@ -697,18 +697,20 @@ class VoiceApp(QMainWindow):
     def stop_recording(self) -> None:
         if not self.recorder.recording:
             return
-        self.recording_pill.hide_pill()
         try:
             audio, reason = self.recorder.stop()
             if reason is not None:
                 self._set_status("ready", reason)
                 self.dictating_view.set_button_state("Hold to Speak", enabled=True)
+                self.recording_pill.show_status(reason, kind="info", auto_hide_ms=1400)
                 return
             if audio is None:
+                self.recording_pill.hide_pill()
                 return
 
             self._set_status("transcribing", "Transcribing")
             self.dictating_view.set_button_state("Transcribing…", enabled=False)
+            self.recording_pill.show_transcribing("Transcribing…")
 
             worker = TranscriptionWorker(
                 self.model,
@@ -734,11 +736,13 @@ class VoiceApp(QMainWindow):
             self.insights_view.update_entries(self.history.entries)
             copy_to_clipboard(text)
             paste_from_clipboard()
+            self.recording_pill.show_status("Pasted", kind="ok", auto_hide_ms=1000)
             notify("Transcript pasted")
             short = self._active_spec.short_name if self._active_spec else ""
             suffix = f" · {short}" if short else ""
             self._set_status("ready", f"Copied & pasted{suffix}")
         else:
+            self.recording_pill.show_status("No speech detected", kind="info", auto_hide_ms=1300)
             self._set_status("ready", "No speech detected")
 
     def _copy_entry(self, text: str) -> None:
@@ -751,7 +755,7 @@ class VoiceApp(QMainWindow):
         self.insights_view.update_entries(self.history.entries)
 
     def show_error(self, message: str) -> None:
-        self.recording_pill.hide_pill()
+        self.recording_pill.show_status(f"Error: {message}", kind="error", auto_hide_ms=3000)
         self._set_status("error", f"Error: {message}")
         print("Error:", message, flush=True)
         notify("Error: " + message)

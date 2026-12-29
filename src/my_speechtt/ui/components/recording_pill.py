@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPaintEvent, QPen
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
+    QLabel,
     QPushButton,
     QWidget,
 )
@@ -143,22 +144,44 @@ class _WaveformBars(QWidget):
 
 
 class _PillDot(QWidget):
-    """Quiet 7px accent indicator dot inside the pill."""
+    """Quiet 7px indicator dot inside the pill; pulses softly only while transcribing."""
 
     def __init__(self, palette: ThemePalette, parent: QWidget | None = None):
         super().__init__(parent)
         self._palette = palette
+        self._color = QColor(palette.accent)
+        self._pulse_phase = 0.0
+        self._pulsing = False
         self.setFixedSize(10, 10)
 
     def set_theme(self, palette: ThemePalette) -> None:
         self._palette = palette
+        self._color = QColor(palette.accent)
         self.update()
+
+    def set_color(self, color: QColor) -> None:
+        self._color = QColor(color)
+        self.update()
+
+    def set_pulsing(self, pulsing: bool) -> None:
+        self._pulsing = pulsing
+        self._pulse_phase = 0.0
+        self.update()
+
+    def step_pulse(self) -> None:
+        if self._pulsing:
+            self._pulse_phase += 0.24
+            self.update()
 
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(self._palette.accent))
+        color = QColor(self._color)
+        if self._pulsing:
+            alpha = 0.40 + 0.60 * (0.5 + 0.5 * math.sin(self._pulse_phase))
+            color.setAlphaF(alpha)
+        painter.setBrush(color)
         painter.drawEllipse(1.5, 1.5, 7, 7)
 
 
@@ -263,7 +286,7 @@ class PillPreviewWidget(QWidget):
 
 
 class RecordingPill(QWidget):
-    """Floating pill-shaped recording indicator with live mic visualizer and stop button."""
+    """Floating pill-shaped indicator showing recording, transcribing, pasted, and error states."""
 
     stop_requested = Signal()
 
@@ -278,6 +301,7 @@ class RecordingPill(QWidget):
         self._palette = palette
         self._level_provider = level_provider
         self._style = style
+        self._mode = "recording"  # "recording" | "transcribing" | "status"
 
         self.setWindowFlags(
             Qt.WindowType.Tool
@@ -288,47 +312,72 @@ class RecordingPill(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(15, 0, 9, 0)
-        layout.setSpacing(12)
+        self._layout = QHBoxLayout(self)
+        self._layout.setContentsMargins(15, 0, 10, 0)
+        self._layout.setSpacing(10)
 
         self._dot = _PillDot(palette)
         self._bars = _WaveformBars(palette, style=style)
         self._bars.set_style(style)
+        self._status_label = QLabel("")
+        self._status_label.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        self._status_label.setVisible(False)
+        self._apply_label_style("info")
+
         self._stop_btn = _StopButton(palette)
         self._stop_btn.clicked.connect(self.stop_requested.emit)
 
-        layout.addWidget(self._dot, alignment=Qt.AlignmentFlag.AlignVCenter)
-        layout.addWidget(self._bars, alignment=Qt.AlignmentFlag.AlignVCenter)
-        layout.addStretch()
-        layout.addWidget(self._stop_btn, alignment=Qt.AlignmentFlag.AlignVCenter)
+        self._layout.addWidget(self._dot, alignment=Qt.AlignmentFlag.AlignVCenter)
+        self._layout.addWidget(self._bars, alignment=Qt.AlignmentFlag.AlignVCenter)
+        self._layout.addWidget(self._status_label, alignment=Qt.AlignmentFlag.AlignVCenter)
+        self._layout.addStretch()
+        self._layout.addWidget(self._stop_btn, alignment=Qt.AlignmentFlag.AlignVCenter)
         self._apply_size()
 
         self._timer = QTimer(self)
         self._timer.setInterval(_TICK_MS)
         self._timer.timeout.connect(self._tick)
 
+        self._auto_hide_timer = QTimer(self)
+        self._auto_hide_timer.setSingleShot(True)
+        self._auto_hide_timer.timeout.connect(self.hide_pill)
+
         self._fade_anim = QPropertyAnimation(self, b"windowOpacity", self)
         self._fade_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._fade_anim.finished.connect(self._on_fade_finished)
         self._hiding = False
 
+    def _apply_label_style(self, kind: str) -> None:
+        color = self._palette.error if kind == "error" else self._palette.text
+        self._status_label.setStyleSheet(
+            f"color: {color}; font-size: 12px; font-weight: 500; background: transparent;"
+        )
+
     def _apply_size(self) -> None:
-        self.setFixedSize(86 if self._style == "minimal" else 164, 44)
+        if self._mode == "recording":
+            self._layout.setContentsMargins(15, 0, 9, 0)
+            self.setFixedSize(86 if self._style == "minimal" else 164, 44)
+        else:
+            self._layout.setContentsMargins(16, 0, 18, 0)
+            text_w = self._status_label.sizeHint().width()
+            width = max(96, min(360, 16 + 10 + 10 + text_w + 18))
+            self.setFixedSize(width, 42)
 
     def set_theme(self, palette: ThemePalette) -> None:
         self._palette = palette
         self._dot.set_theme(palette)
         self._bars.set_theme(palette)
         self._stop_btn.set_theme(palette)
+        self._apply_label_style("info")
         self.update()
 
     def set_style(self, style: str) -> None:
         self._style = style
-        self._bars.set_style(style)
-        self._apply_size()
-        if self.isVisible():
-            self.position_bottom_center()
+        if self._mode == "recording":
+            self._bars.set_style(style)
+            self._apply_size()
+            if self.isVisible():
+                self.position_bottom_center()
         self.update()
 
     def position_bottom_center(self) -> None:
@@ -340,49 +389,119 @@ class RecordingPill(QWidget):
         y = geo.y() + geo.height() - self.height() - 28
         self.move(x, y)
 
+    def _ensure_visible_faded_in(self) -> None:
+        self._hiding = False
+        self._fade_anim.stop()
+        if not self.isVisible():
+            self.position_bottom_center()
+            self.setWindowOpacity(0.0)
+            self.show()
+            self.raise_()
+            self._fade_anim.setDuration(150)
+            self._fade_anim.setStartValue(0.0)
+            self._fade_anim.setEndValue(1.0)
+            self._fade_anim.start()
+        else:
+            self.position_bottom_center()
+            self.setWindowOpacity(1.0)
+            self.raise_()
+
     def _on_fade_finished(self) -> None:
         if self._hiding:
             self._hiding = False
             if self._timer.isActive():
                 self._timer.stop()
+            self._dot.set_pulsing(False)
             self._bars.reset()
             self.hide()
 
     def show_pill(self) -> None:
-        self._hiding = False
-        self._fade_anim.stop()
+        self.show_recording()
+
+    def show_recording(self) -> None:
+        self._auto_hide_timer.stop()
+        self._mode = "recording"
+        self._dot.set_color(QColor(self._palette.accent))
+        self._dot.set_pulsing(False)
+        self._status_label.setVisible(False)
+        self._bars.set_style(self._style)
         self._bars.reset()
-        self.position_bottom_center()
-        self.setWindowOpacity(0.0)
-        self.show()
-        self.raise_()
+        self._stop_btn.setVisible(True)
+        self._apply_size()
+        self._ensure_visible_faded_in()
         if self._style != "minimal" and not self._timer.isActive():
             self._timer.start()
-        self._fade_anim.setDuration(150)
-        self._fade_anim.setStartValue(0.0)
-        self._fade_anim.setEndValue(1.0)
-        self._fade_anim.start()
+        elif self._style == "minimal" and self._timer.isActive():
+            self._timer.stop()
+
+    def show_transcribing(self, text: str = "Transcribing…") -> None:
+        self._auto_hide_timer.stop()
+        self._mode = "transcribing"
+        self._bars.setVisible(False)
+        self._bars.reset()
+        self._stop_btn.setVisible(False)
+        self._dot.set_color(QColor(self._palette.accent))
+        self._dot.set_pulsing(True)
+        self._apply_label_style("info")
+        self._status_label.setText(text)
+        self._status_label.setVisible(True)
+        self._apply_size()
+        self._ensure_visible_faded_in()
+        if not self._timer.isActive():
+            self._timer.start()
+
+    def show_status(
+        self, text: str, kind: str = "ok", auto_hide_ms: int = 1100
+    ) -> None:
+        self._auto_hide_timer.stop()
+        if self._timer.isActive():
+            self._timer.stop()
+        self._mode = "status"
+        self._bars.setVisible(False)
+        self._stop_btn.setVisible(False)
+        self._dot.set_pulsing(False)
+        if kind == "error":
+            self._dot.set_color(QColor(self._palette.error))
+        elif kind == "ok":
+            self._dot.set_color(QColor(self._palette.ok))
+        else:
+            self._dot.set_color(QColor(self._palette.text_muted))
+        self._apply_label_style(kind)
+
+        short_text = text.strip()
+        if len(short_text) > 46:
+            short_text = short_text[:45].rstrip() + "…"
+        self._status_label.setText(short_text)
+        self._status_label.setVisible(True)
+        self._apply_size()
+        self._ensure_visible_faded_in()
+        if auto_hide_ms > 0:
+            self._auto_hide_timer.start(auto_hide_ms)
 
     def hide_pill(self, immediate: bool = False) -> None:
+        self._auto_hide_timer.stop()
         self._fade_anim.stop()
         if immediate or not self.isVisible():
             self._hiding = False
             if self._timer.isActive():
                 self._timer.stop()
+            self._dot.set_pulsing(False)
             self._bars.reset()
             self.hide()
             return
         self._hiding = True
-        self._fade_anim.setDuration(120)
+        self._fade_anim.setDuration(140)
         self._fade_anim.setStartValue(self.windowOpacity())
         self._fade_anim.setEndValue(0.0)
         self._fade_anim.start()
 
     def _tick(self) -> None:
-        if self._style == "minimal":
+        if self._mode == "transcribing":
+            self._dot.step_pulse()
             return
-        level = self._level_provider() if self._level_provider is not None else 0.0
-        self._bars.push_level(level)
+        if self._mode == "recording" and self._style != "minimal":
+            level = self._level_provider() if self._level_provider is not None else 0.0
+            self._bars.push_level(level)
 
     def paintEvent(self, event: QPaintEvent) -> None:
         painter = QPainter(self)
